@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>รายงาน Productivity ฝ่ายการพยาบาล</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Sarabun', 'Segoe UI', system-ui, sans-serif;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    min-height: 100vh; padding: 24px; color: #1f2937;
+  }
+  .container { max-width: 1400px; margin: 0 auto; }
+
+  .header {
+    background: rgba(255,255,255,0.98); border-radius: 20px;
+    padding: 28px 32px; margin-bottom: 24px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.15);
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: 16px;
+  }
+  .header h1 {
+    font-size: 28px; font-weight: 700;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .header p { color: #6b7280; font-size: 14px; margin-top: 4px; }
+
+  .year-tabs { display: flex; gap: 8px; background: #f3f4f6; padding: 6px; border-radius: 12px; }
+  .year-tab {
+    padding: 10px 18px; border: none; background: transparent;
+    border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600;
+    color: #6b7280; transition: all 0.25s; font-family: inherit;
+  }
+  .year-tab:hover { color: #1f2937; }
+  .year-tab.active {
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: white; box-shadow: 0 4px 12px rgba(102,126,234,0.4);
+  }
+
+  .stats-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px; margin-bottom: 24px;
+  }
+  .stat-card {
+    background: rgba(255,255,255,0.98); border-radius: 16px;
+    padding: 22px; box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+    position: relative; overflow: hidden; transition: transform 0.25s;
+  }
+  .stat-card:hover { transform: translateY(-4px); }
+  .stat-card::before {
+    content: ''; position: absolute; top: 0; left: 0;
+    width: 4px; height: 100%; background: var(--accent, #667eea);
+  }
+  .stat-icon {
+    width: 44px; height: 44px; border-radius: 12px;
+    background: var(--accent-bg, #eef2ff);
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: 12px; font-size: 22px;
+  }
+  .stat-label { font-size: 13px; color: #6b7280; font-weight: 500; margin-bottom: 4px; }
+  .stat-value { font-size: 28px; font-weight: 700; color: #111827; }
+  .stat-trend { font-size: 12px; margin-top: 8px; display: flex; align-items: center; gap: 4px; font-weight: 600; }
+  .trend-up { color: #10b981; } .trend-down { color: #ef4444; }
+
+  .grid {
+    display: grid; grid-template-columns: 2fr 1fr;
+    gap: 24px; margin-bottom: 24px;
+  }
+  @media (max-width: 1024px) { .grid { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: rgba(255,255,255,0.98); border-radius: 16px;
+    padding: 24px; box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+  }
+  .panel-title {
+    font-size: 18px; font-weight: 700; margin-bottom: 16px; color: #111827;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .panel-title::before {
+    content: ''; width: 4px; height: 20px;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    border-radius: 2px;
+  }
+  .panel-title .right { margin-left: auto; font-size: 14px; color: #6b7280; font-weight: 500; }
+
+  .chart-wrap { position: relative; height: 360px; }
+
+  .table-panel {
+    background: rgba(255,255,255,0.98); border-radius: 16px;
+    padding: 24px; box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+    overflow-x: auto; margin-bottom: 24px;
+  }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  thead th {
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: white; padding: 14px 12px; text-align: left;
+    font-weight: 600; white-space: nowrap;
+  }
+  thead th:first-child { border-radius: 10px 0 0 10px; }
+  thead th:last-child { border-radius: 0 10px 10px 0; }
+  tbody td { padding: 12px; border-bottom: 1px solid #f3f4f6; }
+  tbody tr { transition: background 0.2s; }
+  tbody tr:hover { background: #f9fafb; }
+
+  .dept-badge {
+    display: inline-block; padding: 4px 10px; border-radius: 6px;
+    font-size: 12px; font-weight: 600;
+    background: #eef2ff; color: #4f46e5;
+    white-space: nowrap;
+  }
+  .ward-badge { background: #ddd6fe; color: #6d28d9; }
+  .special-badge { background: #fef3c7; color: #b45309; }
+
+  .productivity-bar { display: flex; align-items: center; gap: 10px; }
+  .bar-track {
+    flex: 1; height: 8px; background: #f3f4f6;
+    border-radius: 4px; overflow: hidden; min-width: 80px;
+  }
+  .bar-fill { height: 100%; border-radius: 4px; transition: width 0.6s; }
+  .productivity-value { font-weight: 700; min-width: 64px; text-align: right; }
+
+  .level-high { background: linear-gradient(90deg, #10b981, #34d399); }
+  .level-good { background: linear-gradient(90deg, #3b82f6, #60a5fa); }
+  .level-mid  { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+  .level-low  { background: linear-gradient(90deg, #ef4444, #f87171); }
+
+  .legend {
+    display: flex; gap: 16px; flex-wrap: wrap;
+    margin-top: 16px; padding-top: 16px;
+    border-top: 1px solid #f3f4f6; font-size: 13px;
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; color: #6b7280; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 3px; }
+
+  .na-cell { color: #9ca3af; font-style: italic; }
+  .ratio-cell { font-family: 'Courier New', monospace; font-weight: 600; color: #4f46e5; }
+
+  .section-title {
+    color: white; font-size: 22px; font-weight: 700;
+    margin: 32px 0 16px; padding-left: 8px;
+    border-left: 4px solid #fbbf24;
+  }
+  .section-title .sub {
+    display: block; font-size: 13px; font-weight: 400;
+    color: rgba(255,255,255,0.85); margin-top: 4px;
+  }
+
+  .footer {
+    text-align: center; color: rgba(255,255,255,0.85);
+    font-size: 13px; margin-top: 16px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <div>
+      <h1>📊 รายงาน Productivity ฝ่ายการพยาบาล</h1>
+      <p>เปรียบเทียบประสิทธิภาพการทำงานแยกตามแผนกและปีงบประมาณ 2563-2568</p>
+    </div>
+    <div class="year-tabs" id="yearTabs"></div>
+  </div>
+
+  <div class="stats-grid" id="statsGrid"></div>
+
+  <div class="grid">
+    <div class="panel">
+      <div class="panel-title">แนวโน้ม Productivity แต่ละแผนก</div>
+      <div class="chart-wrap"><canvas id="trendChart"></canvas></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">การกระจายระดับ Productivity</div>
+      <div class="chart-wrap"><canvas id="distChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="table-panel">
+    <div class="panel-title">
+      รายละเอียดแผนกหลัก
+      <span class="right" id="yearLabel"></span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>แผนก / ตึก</th>
+          <th>จำนวน</th>
+          <th>RN : non-RN</th>
+          <th>Productivity (%)</th>
+          <th>OT (ชม.)</th>
+          <th>ระดับ</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+    <div class="legend">
+      <div class="legend-item"><span class="legend-dot level-high"></span>สูง (≥120%)</div>
+      <div class="legend-item"><span class="legend-dot level-good"></span>ดี (100-119%)</div>
+      <div class="legend-item"><span class="legend-dot level-mid"></span>ปานกลาง (80-99%)</div>
+      <div class="legend-item"><span class="legend-dot level-low"></span>ต่ำ (<80%)</div>
+    </div>
+  </div>
+
+  <div class="section-title">
+    🏥 หน่วยงานพิเศษ
+    <span class="sub">ไตเทียม / ส่องกล้อง / เคมีบำบัด — วัดผลเป็นจำนวนเคสให้บริการ</span>
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <div class="panel-title">ปริมาณงานหน่วยพิเศษย้อนหลัง 6 ปี</div>
+      <div class="chart-wrap"><canvas id="specialChart"></canvas></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">สัดส่วนปริมาณงาน <span class="right" id="specialYearLabel"></span></div>
+      <div class="chart-wrap"><canvas id="specialPieChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="table-panel">
+    <div class="panel-title">ตารางหน่วยงานพิเศษ</div>
+    <table>
+      <thead>
+        <tr>
+          <th>หน่วยงาน</th>
+          <th>RN : non-RN</th>
+          <th>2563</th><th>2564</th><th>2565</th>
+          <th>2566</th><th>2567</th><th>2568</th>
+          <th>OT (ชม.)</th>
+          <th>หมายเหตุ</th>
+        </tr>
+      </thead>
+      <tbody id="specialTableBody"></tbody>
+    </table>
+  </div>
+
+  <p class="footer">© รายงาน Productivity ฝ่ายการพยาบาล • อัปเดตล่าสุด ปี 2568</p>
+</div>
+
+<script>
+const years = ['2563','2564','2565','2566','2567','2568'];
+
+/* ⬇️ แก้ชื่อตึกตรงนี้ได้เลยให้ตรงกับชื่อจริง
+   ตอนนี้ผมใส่ชื่อมาตรฐาน รพ.ไทยไว้: สามัญชาย/สามัญหญิง/พิเศษ/สงฆ์
+   ถ้าจริงๆ เป็น เช่น "ตึก 4 ชั้น 2", "ตึกอุบัติเหตุ", "ตึก 50 ปี" ฯลฯ
+   เปลี่ยน name ในรายการด้านล่างได้เลย */
+const departments = [
+  { name:'OPD',           type:'main',    staff:8,  ratio:'14:15', values:[110.00,107.46,150.98,116.57,125.79,128.75], ot:482  },
+  { name:'ER',            type:'main',    staff:13, ratio:'13:5',  values:[57.05, 93.08, 92.75, 167.07,180.08,188.11], ot:1961 },
+  { name:'LR',            type:'main',    staff:6,  ratio:'10:6',  values:[111.56,122.23,102.56,174.02,117.45,108.81], ot:880  },
+  { name:'OR',            type:'main',    staff:4,  ratio:'10:8',  values:[98.27, 102.16,102.92,101.75,108.00,90.37 ], ot:1559 },
+  { name:'ANES',          type:'main',    staff:5,  ratio:'8:3',   values:[98.27, 101.61,128.66,104.40,103.27,99.11 ], ot:1196 },
+  { name:'MED',           type:'main',    staff:30, ratio:'12:8',  values:[113.00,112.00,105.98,118.70,138.24,121.65], ot:1824 },
+  { name:'SURG',          type:'main',    staff:30, ratio:'10:6',  values:[108.00,105.94,111.47,111.47,135.07,134.52], ot:1315 },
+  { name:'สูติ-นรีเวช',     type:'main',    staff:30, ratio:'8:5',   values:[83.88, 63.15, 64.55, 94.49, 119.48,99.53 ], ot:1053 },
+  { name:'ICU',           type:'main',    staff:10, ratio:'11:7',  values:[88.45, 89.50, 84.63, 100.37,109.04,112.95], ot:1614 },
+  { name:'ตึกสมเด็จเกี่ยว2',     type:'ward',    staff:12, ratio:'8:3',   values:[78.37, 70.68, 78.01, 84.62, 87.40, 87.24 ], ot:934  },
+  { name:'ตึกสมเด็จเกี่ยว3',    type:'ward',    staff:12, ratio:'7:4',   values:[78.37, 76.80, 90.77, 82.33, 90.92, 91.93 ], ot:926  },
+  { name:'ตึกพิเศษ75เตียง',        type:'ward',    staff:15, ratio:'6:6',   values:[99.25, 99.61, 94.27, 84.26, 86.25, 68.97 ], ot:971  },
+  { name:'ตึกสงฆ์',         type:'ward',    staff:15, ratio:'8:5',   values:[110.46,89.76, 126.90,111.11,110.01,75.03 ], ot:1048 },
+];
+
+const specialUnits = [
+  { name:'ไตเทียม',  ratio:'3:1', values:[1078, 1476, 2544, 1978, 455, 544], ot:35,
+    note:'จำนวนเคสฟอกไตต่อปี' },
+  { name:'ส่องกล้อง', ratio:'2:0', values:[null, null, '100/394', '253/584', '534/254', '587/230'], ot:0,
+    note:'รูปแบบ: เคสที่รับ / เคสทั้งหมด' },
+  { name:'เคมีบำบัด', ratio:'2:1', values:[null, null, 215, 304, 342, 424], ot:189,
+    note:'จำนวนเคสให้เคมีบำบัด (เริ่มเก็บปี 2565)' },
+];
+
+let currentYear = 5;
+let trendChart, distChart, specialChart, specialPieChart;
+
+function getLevel(v){
+  if(v>=120) return {cls:'level-high', label:'สูง',   color:'#10b981'};
+  if(v>=100) return {cls:'level-good', label:'ดี',    color:'#3b82f6'};
+  if(v>=80)  return {cls:'level-mid',  label:'กลาง', color:'#f59e0b'};
+  return       {cls:'level-low',  label:'ต่ำ',  color:'#ef4444'};
+}
+
+function renderYearTabs(){
+  const wrap = document.getElementById('yearTabs');
+  wrap.innerHTML = years.map((y,i)=>
+    `<button class="year-tab ${i===currentYear?'active':''}" data-i="${i}">ปี ${y}</button>`
+  ).join('');
+  wrap.querySelectorAll('.year-tab').forEach(b=>{
+    b.onclick = ()=>{ currentYear = +b.dataset.i; renderAll(); };
+  });
+}
+
+function renderStats(){
+  const vals = departments.map(d => d.values[currentYear]);
+  const avg = vals.reduce((a,b)=>a+b,0) / vals.length;
+  const max = Math.max(...vals);
+  const min = Math.min(...vals);
+  const maxDept = departments[vals.indexOf(max)].name;
+  const minDept = departments[vals.indexOf(min)].name;
+  const totalOT = departments.reduce((a,d)=>a+d.ot,0) +
+                  specialUnits.reduce((a,u)=>a+u.ot,0);
+
+  const prevAvg = currentYear > 0
+    ? departments.map(d=>d.values[currentYear-1]).reduce((a,b)=>a+b,0) / departments.length
+    : avg;
+  const change = avg - prevAvg;
+  const changeStr = change >= 0 ? `▲ ${change.toFixed(2)}%` : `▼ ${Math.abs(change).toFixed(2)}%`;
+  const changeCls = change >= 0 ? 'trend-up' : 'trend-down';
+
+  const cards = [
+    {icon:'📈', label:'Productivity เฉลี่ย', value:avg.toFixed(2)+'%',
+      accent:'#667eea', bg:'#eef2ff', trend:`<span class="${changeCls}">${changeStr} เทียบปีก่อน</span>`},
+    {icon:'🏆', label:'แผนกสูงสุด', value:max.toFixed(2)+'%',
+      accent:'#10b981', bg:'#d1fae5', trend:maxDept},
+    {icon:'⚠️', label:'แผนกต่ำสุด', value:min.toFixed(2)+'%',
+      accent:'#ef4444', bg:'#fee2e2', trend:minDept},
+    {icon:'⏰', label:'OT รวมทุกหน่วย', value:totalOT.toLocaleString()+' ชม.',
+      accent:'#f59e0b', bg:'#fef3c7', trend:'รวมหน่วยพิเศษด้วย'},
+  ];
+
+  document.getElementById('statsGrid').innerHTML = cards.map(c=>`
+    <div class="stat-card" style="--accent:${c.accent};--accent-bg:${c.bg}">
+      <div class="stat-icon" style="background:${c.bg}">${c.icon}</div>
+      <div class="stat-label">${c.label}</div>
+      <div class="stat-value">${c.value}</div>
+      <div class="stat-trend">${c.trend}</div>
+    </div>
+  `).join('');
+}
+
+function renderTable(){
+  document.getElementById('yearLabel').textContent = `ข้อมูลปี ${years[currentYear]}`;
+  const rows = [...departments]
+    .sort((a,b) => b.values[currentYear] - a.values[currentYear])
+    .map(d => {
+      const v = d.values[currentYear];
+      const lv = getLevel(v);
+      const w = Math.min(v, 200) / 2;
+      const badgeCls = d.type === 'ward' ? 'dept-badge ward-badge' : 'dept-badge';
+      return `
+        <tr>
+          <td><span class="${badgeCls}">${d.name}</span></td>
+          <td>${d.staff}</td>
+          <td>${d.ratio}</td>
+          <td>
+            <div class="productivity-bar">
+              <div class="bar-track"><div class="bar-fill ${lv.cls}" style="width:${w}%"></div></div>
+              <span class="productivity-value" style="color:${lv.color}">${v.toFixed(2)}%</span>
+            </div>
+          </td>
+          <td>${d.ot.toLocaleString()}</td>
+          <td><span style="color:${lv.color};font-weight:600">${lv.label}</span></td>
+        </tr>
+      `;
+    }).join('');
+  document.getElementById('tableBody').innerHTML = rows;
+}
+
+function renderSpecialTable(){
+  const rows = specialUnits.map(u => {
+    const cells = u.values.map(v => {
+      if(v === null) return `<td class="na-cell">N/A</td>`;
+      if(typeof v === 'string') return `<td class="ratio-cell">${v}</td>`;
+      return `<td><strong>${v.toLocaleString()}</strong></td>`;
+    }).join('');
+    return `
+      <tr>
+        <td><span class="dept-badge special-badge">${u.name}</span></td>
+        <td>${u.ratio}</td>
+        ${cells}
+        <td>${u.ot.toLocaleString()}</td>
+        <td style="font-size:12px;color:#6b7280">${u.note}</td>
+      </tr>
+    `;
+  }).join('');
+  document.getElementById('specialTableBody').innerHTML = rows;
+}
+
+function renderTrendChart(){
+  const ctx = document.getElementById('trendChart');
+  if(trendChart) trendChart.destroy();
+  const palette = ['#667eea','#764ba2','#10b981','#f59e0b','#ef4444','#3b82f6',
+                   '#ec4899','#06b6d4','#8b5cf6','#f97316','#14b8a6','#6366f1','#84cc16'];
+
+  trendChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: years.map(y=>'ปี '+y),
+      datasets: departments.map((d,i)=>({
+        label: d.name,
+        data: d.values,
+        borderColor: palette[i % palette.length],
+        backgroundColor: palette[i % palette.length] + '20',
+        tension: 0.35, borderWidth: 2,
+        pointRadius: (ctx) => ctx.dataIndex === currentYear ? 6 : 3,
+        pointHoverRadius: 6,
+      }))
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 12, padding: 10, font:{size:11} } },
+        tooltip: { backgroundColor: 'rgba(17,24,39,0.95)', padding: 12, cornerRadius: 8 }
+      },
+      scales: {
+        y: { beginAtZero: false, grid:{color:'#f3f4f6'}, ticks:{callback:v=>v+'%'} },
+        x: { grid:{display:false} }
+      }
+    }
+  });
+}
+
+function renderDistChart(){
+  const ctx = document.getElementById('distChart');
+  if(distChart) distChart.destroy();
+  const buckets = { 'สูง (≥120%)':0, 'ดี (100-119%)':0, 'ปานกลาง (80-99%)':0, 'ต่ำ (<80%)':0 };
+  departments.forEach(d => {
+    const v = d.values[currentYear];
+    if(v>=120) buckets['สูง (≥120%)']++;
+    else if(v>=100) buckets['ดี (100-119%)']++;
+    else if(v>=80) buckets['ปานกลาง (80-99%)']++;
+    else buckets['ต่ำ (<80%)']++;
+  });
+
+  distChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: Object.keys(buckets),
+      datasets: [{
+        data: Object.values(buckets),
+        backgroundColor: ['#10b981','#3b82f6','#f59e0b','#ef4444'],
+        borderWidth: 3, borderColor: '#fff',
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '65%',
+      plugins: {
+        legend: { position: 'bottom', labels:{ padding:14, font:{size:12} } },
+        tooltip: {
+          backgroundColor: 'rgba(17,24,39,0.95)', padding: 12, cornerRadius: 8,
+          callbacks: { label: c => `${c.label}: ${c.parsed} แผนก` }
+        }
+      }
+    }
+  });
+}
+
+function specialNumeric(v){
+  if(v === null) return null;
+  if(typeof v === 'number') return v;
+  if(typeof v === 'string' && v.includes('/')){
+    const parts = v.split('/').map(Number);
+    return parts[0] + parts[1];
+  }
+  return Number(v) || null;
+}
+
+function renderSpecialChart(){
+  const ctx = document.getElementById('specialChart');
+  if(specialChart) specialChart.destroy();
+  const colors = ['#ec4899','#06b6d4','#8b5cf6'];
+  const icons  = ['💧 ไตเทียม','🔬 ส่องกล้อง','💊 เคมีบำบัด'];
+
+  specialChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: years.map(y=>'ปี '+y),
+      datasets: specialUnits.map((u,i)=>({
+        label: icons[i] || u.name,
+        data: u.values.map(specialNumeric),
+        backgroundColor: colors[i % colors.length],
+        borderRadius: 6,
+      }))
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom', labels:{ boxWidth: 12, padding: 12, font:{size:12} } },
+        tooltip: {
+          backgroundColor: 'rgba(17,24,39,0.95)', padding: 12, cornerRadius: 8,
+          callbacks: {
+            label: c => {
+              const raw = specialUnits[c.datasetIndex].values[c.dataIndex];
+              if(raw === null) return `${c.dataset.label}: ไม่มีข้อมูล`;
+              return `${c.dataset.label}: ${raw} เคส`;
+            }
+          }
+        }
+      },
+      scales: {
+        y: { beginAtZero: true, grid:{color:'#f3f4f6'},
+             title:{display:true, text:'จำนวนเคส', font:{size:12}} },
+        x: { grid:{display:false} }
+      }
+    }
+  });
+}
+
+function renderSpecialPieChart(){
+  const ctx = document.getElementById('specialPieChart');
+  if(specialPieChart) specialPieChart.destroy();
+  document.getElementById('specialYearLabel').textContent = `ปี ${years[currentYear]}`;
+
+  const data = specialUnits.map(u => specialNumeric(u.values[currentYear]) || 0);
+  const labels = specialUnits.map(u => u.name);
+  const colors = ['#ec4899','#06b6d4','#8b5cf6'];
+
+  specialPieChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: labels,
+      datasets: [{
+        data: data, backgroundColor: colors,
+        borderWidth: 3, borderColor: '#fff',
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '60%',
+      plugins: {
+        legend: { position: 'bottom', labels:{ padding:14, font:{size:12} } },
+        tooltip: {
+          backgroundColor: 'rgba(17,24,39,0.95)', padding: 12, cornerRadius: 8,
+          callbacks: {
+            label: c => {
+              const total = c.dataset.data.reduce((a,b)=>a+b,0);
+              const pct = total ? (c.parsed/total*100).toFixed(1) : 0;
+              return `${c.label}: ${c.parsed.toLocaleString()} เคส (${pct}%)`;
+            }
+          }
+        }
+      }
+    }
+  });
+}
+
+function renderAll(){
+  renderYearTabs(); renderStats();
+  renderTable(); renderSpecialTable();
+  renderTrendChart(); renderDistChart();
+  renderSpecialChart(); renderSpecialPieChart();
+}
+
+renderAll();
+</script>
+</body>
+</html>
